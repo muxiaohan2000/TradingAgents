@@ -1,0 +1,24 @@
+.env
+.venv
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+.git
+.gitignore
+
+# Runtime data (mounted as volume in production)
+data/
+
+# Dev/research artifacts — not needed in Docker image
+documents/
+eval_results/
+tests/
+scripts/
+OpenSpace/
+build/
+
+# SQLite files (should be in data/ volume anyway)
+*.db
+*.db-shm
+*.db-wal

@@ -16,13 +16,17 @@ class Propagator:
         self.max_recur_limit = max_recur_limit
 
     def create_initial_state(
-        self, company_name: str, trade_date: str
+        self, company_name: str, trade_date: str,
+        portfolio_context: str = "",
+        screener_score: float | None = None,
     ) -> Dict[str, Any]:
         """Create the initial state for the agent graph."""
         return {
             "messages": [("human", company_name)],
             "company_of_interest": company_name,
             "trade_date": str(trade_date),
+            "portfolio_context": portfolio_context,
+            "screener_score": screener_score,
             "investment_debate_state": InvestDebateState(
                 {
                     "bull_history": "",

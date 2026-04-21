@@ -21,6 +21,18 @@ def create_portfolio_manager(llm, memory):
         for i, rec in enumerate(past_memories, 1):
             past_memory_str += rec["recommendation"] + "\n\n"
 
+        # Phase 8: Portfolio context for capital-aware, substitution-capable decisions
+        portfolio_context = state.get("portfolio_context", "")
+        portfolio_block = ""
+        if portfolio_context:
+            portfolio_block = (
+                f"\n**Current Portfolio:**\n{portfolio_context}\n\n"
+                "Use this portfolio context to:\n"
+                "- Size the position relative to available capital and max position limits\n"
+                "- Flag sector concentration risk if adding this stock increases exposure beyond 25%\n"
+                "- Recommend substituting underperforming holdings in the same sector if appropriate\n"
+            )
+
         prompt = f"""As the Portfolio Manager, synthesize the risk analysts' debate and deliver the final trading decision.
 
 {instrument_context}
@@ -37,6 +49,7 @@ def create_portfolio_manager(llm, memory):
 **Context:**
 - Trader's proposed plan: **{trader_plan}**
 - Lessons from past decisions: **{past_memory_str}**
+{portfolio_block}
 
 **Required Output Structure:**
 1. **Rating**: State one of Buy / Overweight / Hold / Underweight / Sell.

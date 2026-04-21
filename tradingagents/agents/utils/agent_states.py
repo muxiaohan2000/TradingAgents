@@ -74,3 +74,13 @@ class AgentState(MessagesState):
         RiskDebateState, "Current state of the debate on evaluating risk"
     ]
     final_trade_decision: Annotated[str, "Final decision made by the Risk Analysts"]
+
+    # portfolio context (Phase 8): current holdings, capital, sector exposure
+    portfolio_context: Annotated[
+        str, "Current portfolio holdings, capital availability, and sector exposure summary"
+    ]
+
+    # screener ranking score (Phase 9): composite score from Drop & Pop screener
+    screener_score: Annotated[
+        Optional[float], "Composite screener ranking score (rel_vol + dividend_yield * 10)"
+    ]

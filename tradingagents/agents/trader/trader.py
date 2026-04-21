@@ -25,6 +25,17 @@ def create_trader(llm, memory):
         else:
             past_memory_str = "No past memories found."
 
+        # Phase 8: Portfolio context for capital-aware decisions
+        portfolio_context = state.get("portfolio_context", "")
+        portfolio_instruction = ""
+        if portfolio_context:
+            portfolio_instruction = (
+                f"\n\nIMPORTANT — Current Portfolio State:\n{portfolio_context}\n\n"
+                "Factor this into your decision: consider available capital for position sizing, "
+                "existing sector exposure for concentration risk, and whether any underperforming "
+                "holdings in the same sector should be substituted with this candidate."
+            )
+
         context = {
             "role": "user",
             "content": f"Based on a comprehensive analysis by a team of analysts, here is an investment plan tailored for {company_name}. {instrument_context} This plan incorporates insights from current technical market trends, macroeconomic indicators, and social media sentiment. Use this plan as a foundation for evaluating your next trading decision.\n\nProposed Investment Plan: {investment_plan}\n\nLeverage these insights to make an informed and strategic decision.",
@@ -33,7 +44,7 @@ def create_trader(llm, memory):
         messages = [
             {
                 "role": "system",
-                "content": f"""You are a trading agent analyzing market data to make investment decisions. Based on your analysis, provide a specific recommendation to buy, sell, or hold. End with a firm decision and always conclude your response with 'FINAL TRANSACTION PROPOSAL: **BUY/HOLD/SELL**' to confirm your recommendation. Apply lessons from past decisions to strengthen your analysis. Here are reflections from similar situations you traded in and the lessons learned: {past_memory_str}""",
+                "content": f"""You are a trading agent analyzing market data to make investment decisions. Based on your analysis, provide a specific recommendation to buy, sell, or hold. End with a firm decision and always conclude your response with 'FINAL TRANSACTION PROPOSAL: **BUY/HOLD/SELL**' to confirm your recommendation. Apply lessons from past decisions to strengthen your analysis. Here are reflections from similar situations you traded in and the lessons learned: {past_memory_str}{portfolio_instruction}""",
             },
             context,
         ]

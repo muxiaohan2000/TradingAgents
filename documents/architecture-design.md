@@ -22,6 +22,15 @@ graph TD
         H -->|Generates Markdown Rationale| I(Report Synthesizer)
     end
 
+    subgraph "OpenSpace Skill Layer"
+        OS_PRE[Pre-Research Skills<br/>Data gathering & parsing] -.->|Enriched context| E
+        I -.->|Raw output| OS_POST[Post-Research Skills<br/>Thesis formatting & scoring]
+        OS_POST -.->|Refined thesis| J
+        OS_DB[(.openspace/openspace.db<br/>Evolved Skills)] <-->|Evolve & query| OS_PRE
+        OS_DB <-->|Evolve & query| OS_POST
+        OUTCOME[Trade Outcomes] -.->|Feedback loop| OS_DB
+    end
+
     subgraph "Control & Execution"
         I --> J[Telegram Webhook Bot]
         J -->|Awaits Input| K{User Action}
@@ -46,20 +55,22 @@ graph TD
 |-----------|-----------|---------------|
 | **Infrastructure** | Hetzner Cloud Linux VPS (NL) | ~€4/mo, low latency to EU financial hubs, reliable VPS for 24/7 operation |
 | **Core Framework** | Custom fork of `TauricResearch/TradingAgents` | Multi-agent structure (Analysts, Risk, Fund Manager) for dialectical research |
-| **Execution Engine** | [Trading 212 REST API](https://docs.trading212.com/api) via `httpx` | Simple REST interface, built-in paper trading env, supports market/limit/stop/stop_limit orders |
+| **Execution Engine** | [Trading 212 REST API](https://docs.trading212.com/api) via `httpx` | Simple REST interface, built-in paper trading env. Buy = +quantity, Sell = -quantity (single endpoint). API is in Beta with strict rate limits. |
 | **Data Layer** | `yfinance` (EOD screening), DuckDuckGo/Tavily (web search) | Zero data subscription cost |
 | **Quantitative Analysis** | `pandas`, `TA-Lib` | Deterministic technical indicators — zero LLM tokens used |
 | **Persistence** | SQLite (`aegis_trades.db`) | Zero-config, serverless, perfect for logging trades and AI rationales |
 | **UI/Control** | `python-telegram-bot` | Instant push notifications, inline buttons, zero hosting cost |
+| **Skill Evolution** | [HKUDS/OpenSpace](https://github.com/HKUDS/OpenSpace) MCP server | Self-evolving skill engine — reduces LLM token usage by 30–40% over time by learning from past research runs; auto-fixes broken data parsing patterns; evolves sector-specific analysis skills |
 
 ## 4. Data Flow: Trade Lifecycle
 
 1. **Screen** — Cron triggers `screener.py` → filters universe to 1–3 candidates (deterministic, no LLM).
 2. **Research** — Each candidate enters the TauricResearch multi-agent graph → Bull vs Bear debate → Markdown thesis generated.
 3. **Propose** — Thesis + staged order plan sent to Telegram with `[Approve]` / `[More Info]` / `[Cancel]` buttons.
-4. **Execute** — On `[Approve]`, `execution.py` places 3 entry tranches (33% each) as separate Trading 212 limit/market orders, tracked in SQLite.
+4. **Execute** — On `[Approve]`, the Telegram bot first checks `shield.is_market_open()`. If the market is closed, the user is warned and given the option to queue for next open or cancel. If open, `execution.py` places 3 entry tranches (33% each) as separate Trading 212 orders with **positive quantity** (buy), tracked in SQLite. Exit orders use **negative quantity** (sell) per Trading 212 convention — there are no separate buy/sell endpoints.
 5. **Monitor** — The Shield polls portfolio every 30 seconds. If daily drawdown ≥ configured limit, emergency alert fires and all open buy orders are cancelled.
 6. **Harvest** — Exit tranches fire at +25%, +50% profit targets; a trailing stop manages the "runner" portion.
+7. **Evolve** — After a trade closes, the outcome (profit/loss, hold duration, sector) is fed to OpenSpace as a quality signal. OpenSpace's post-execution analysis determines if research skills should be FIXed, if a specialised DERIVED skill should be created for that sector, or if a novel CAPTURED skill should be extracted from the successful run. Evolved skills improve the next Research cycle.
 
 ## 5. Trading 212 API Resilience
 
@@ -75,7 +86,7 @@ on_api_error (timeout, 429, 5xx):
 
 The Shield skips drawdown checks during sustained API errors and resumes immediately upon recovery. No orders are placed while the API is unreachable.
 
-**Rate Limit Strategy:** Every response includes `x-ratelimit-remaining` and `x-ratelimit-reset` headers. The client tracks these and proactively throttles when remaining < 20% of the limit.
+**Rate Limit Strategy:** Trading 212 API is in Beta with strict rate limits (some order endpoints allow only 1 request per 5 seconds). Every response includes `x-ratelimit-remaining` and `x-ratelimit-reset` headers. The client reads `rate_limit_buffer_pct` from `config.yaml` (default 0.20) and **proactively** calls `await asyncio.sleep(seconds_until_reset)` when remaining requests drop below the buffer threshold — not just reactively on 429 responses.
 
 ## 6. Security Considerations
 
@@ -100,5 +111,16 @@ aegis-trader/              # Repository root
 ├── .env                   # Secrets (never committed)
 ├── .gitignore
 ├── requirements.txt
+├── OpenSpace/             # Cloned HKUDS/OpenSpace repo (self-evolving skill engine)
+│   ├── openspace/         # Core: MCP server, skill engine, agents, cloud client
+│   └── ...
+├── openspace_config.json  # MCP server configuration for Aegis
+├── aegis/skills/          # Aegis-specific seed skills for OpenSpace evolution
+│   ├── financial-report-parser/SKILL.md
+│   ├── thesis-formatter/SKILL.md
+│   ├── sentiment-scorer/SKILL.md
+│   └── screener-enhancer/SKILL.md
+├── .openspace/            # Runtime: evolved skill DB + embedding cache (auto-created)
+│   └── openspace.db
 └── README.md
 ```

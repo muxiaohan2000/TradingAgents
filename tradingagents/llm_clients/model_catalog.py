@@ -50,6 +50,15 @@ MODEL_OPTIONS: ProviderModeOptions = {
             ("Gemini 2.5 Flash - Balanced, stable", "gemini-2.5-flash"),
         ],
     },
+    "deepseek": {
+        "quick": [
+            ("DeepSeek V3 - Fast, cost-effective", "deepseek-chat"),
+        ],
+        "deep": [
+            ("DeepSeek R1 - Deep reasoning", "deepseek-reasoner"),
+            ("DeepSeek V3 - Fast, cost-effective", "deepseek-chat"),
+        ],
+    },
     "xai": {
         "quick": [
             ("Grok 4.1 Fast (Non-Reasoning) - Speed optimized, 2M ctx", "grok-4-1-fast-non-reasoning"),

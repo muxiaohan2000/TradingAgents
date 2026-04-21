@@ -217,3 +217,32 @@ __marimo__/
 
 # Cache
 **/data_cache/
+
+# OpenSpace (cloned repo — install from source, don't commit)
+OpenSpace/
+.openspace/
+.venv-3.10-bak/
+
+# ── Aegis Trader: generated/runtime data (never commit) ──────────────────────
+# SQLite databases and WAL files
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*_backup_*.db
+
+# yfinance parquet price caches
+data/*.parquet
+
+# Generated universe & screener output (auto-refreshed at runtime)
+data/universe_tickers.json
+data/stage1_survivors_*.json
+
+# Backtest output (large, reproducible)
+data/screener_backtest/
+data/bt_cache/
+
+# Archived dev/research scripts (kept for history, not for deployment)
+scripts/Archived/
+
+# Evaluation result JSON logs (large research artifacts)
+eval_results/

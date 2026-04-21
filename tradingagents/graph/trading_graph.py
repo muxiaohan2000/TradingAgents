@@ -191,14 +191,16 @@ class TradingAgentsGraph:
             ),
         }
 
-    def propagate(self, company_name, trade_date):
+    def propagate(self, company_name, trade_date, portfolio_context="", screener_score=None):
         """Run the trading agents graph for a company on a specific date."""
 
         self.ticker = company_name
 
         # Initialize state
         init_agent_state = self.propagator.create_initial_state(
-            company_name, trade_date
+            company_name, trade_date,
+            portfolio_context=portfolio_context,
+            screener_score=screener_score,
         )
         args = self.propagator.get_graph_args()
 
@@ -256,6 +258,8 @@ class TradingAgentsGraph:
             },
             "investment_plan": final_state["investment_plan"],
             "final_trade_decision": final_state["final_trade_decision"],
+            "portfolio_context": final_state.get("portfolio_context", ""),
+            "screener_score": final_state.get("screener_score"),
         }
 
         # Save to file

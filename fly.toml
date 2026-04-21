@@ -1,0 +1,42 @@
+# fly.toml — Aegis Trader on Fly.io
+# Deploy from your local machine with: fly deploy
+#
+# Region: ams (Amsterdam) — lowest latency to Trading 212 EU servers.
+# This is a background worker only; no HTTP services are exposed.
+
+app = "aegis-trader"
+primary_region = "ams"
+
+[build]
+  # Builds from the Dockerfile in the repo root.
+  # To enable OpenSpace at build time:
+  #   fly deploy --build-arg OPENSPACE_ENABLED=true
+
+# ── Persistent volume ─────────────────────────────────────────────────────────
+# Stores aegis_trades.db, price caches (.parquet), and the universe cache.
+# Created once with: fly volumes create aegis_data --region ams --size 3
+# Survives deploys and machine restarts.
+[[mounts]]
+  source = "aegis_data"
+  destination = "/app/data"
+  auto_extend_size_threshold = 80      # auto-grow volume when 80% full
+  auto_extend_size_increment = "1GB"
+
+# ── VM sizing ─────────────────────────────────────────────────────────────────
+# 1 GB RAM: screener's yfinance bulk downloads can peak ~500 MB.
+# Upgrade to performance-1x if screener OOMs.
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "1gb"
+
+# ── Always-on policy ──────────────────────────────────────────────────────────
+# Aegis Trader is a 24/7 background worker. These settings ensure the machine
+# is never auto-stopped by Fly.io, regardless of future platform policy changes.
+[machines]
+  auto_stop_machines  = false   # never auto-stop due to idle / no HTTP traffic
+  auto_start_machines = false   # no need to auto-start; we want it always running
+  min_machines_running = 1      # Fly.io will restart if the count drops below 1
+
+# No [http_service] or [[services]] blocks — Aegis Trader makes only outbound
+# connections (Telegram bot-polling, Trading 212 REST, yfinance).

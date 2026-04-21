@@ -25,7 +25,46 @@
 
 ---
 
-# TradingAgents: Multi-Agents LLM Financial Trading Framework
+## Aegis Trader (fork overlay)
+
+This repository is a fork of TauricResearch/TradingAgents extended with **Aegis Trader** — a semi-autonomous position trading engine targeting 50% annual returns. The Aegis layer adds:
+
+- **Aegis Shield** — background risk monitor with configurable daily drawdown circuit-breaker
+- **Drop & Pop Screener** — deterministic stock filter (no LLMs; yfinance + TA-Lib)
+- **Trading 212 execution** — tranche-based entries and exits via the T212 REST API
+- **Telegram gate** — every trade requires human approval before execution (`/research`, `/status`, `/portfolio`)
+- **VaR gate** — pre-trade historical Value-at-Risk check blocks over-sized positions
+
+### Developer workflow
+
+| Situation | Runtime |
+|-----------|---------|
+| Writing code, running tests, debugging | **Python venv** (`source .venv/bin/activate && python main.py`) |
+| Pre-deploy smoke test | **Docker** (`docker compose up` locally) |
+| Hetzner VPS production | **Docker** only (`docker compose up -d`) |
+
+**venv setup:**
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env   # fill in T212_API_KEY, TELEGRAM_BOT_TOKEN, DEEPSEEK_API_KEY
+python main.py
+```
+
+**Docker deploy:**
+```bash
+docker compose build   # compiles TA-Lib C (~3 min first run)
+docker compose up -d
+docker compose logs -f
+```
+
+The `data/aegis_trades.db` SQLite database is volume-mounted and survives container rebuilds. `config.yaml` and `.env` are never baked into the image.
+
+> All trading is validated against the Trading 212 **demo** environment first. Switch to live by setting `T212_ENV=live` in `.env`.
+
+---
+
+## TradingAgents: Multi-Agents LLM Financial Trading Framework
 
 ## News
 - [2026-03] **TradingAgents v0.2.3** released with multi-language support, GPT-5.4 family models, unified model catalog, backtesting date fidelity, and proxy support.

@@ -1,0 +1,129 @@
+# ═══════════════════════════════════════════════════════════════
+# Aegis Trader — Runtime Configuration
+# Secrets (API keys, tokens) live in .env — never here.
+# ═══════════════════════════════════════════════════════════════
+
+# ── Tauric Brain (overrides DEFAULT_CONFIG) ──────────────────
+brain:
+  llm_provider: "deepseek"
+  deep_think_llm: "deepseek-reasoner"    # DeepSeek-R1: deep Bull/Bear debate — can take 3–8 min
+  quick_think_llm: "deepseek-chat"       # DeepSeek-V3: fast analyst passes & summarisation
+  max_debate_rounds: 2                   # Keep low; R1 is thorough but slow
+  max_risk_discuss_rounds: 1
+  online_tools: true                     # Enable DuckDuckGo + web scraping in agents
+  # ⚠️  ASYNC NOTE: propagate() blocks for the full R1 chain-of-thought duration.
+  #     It MUST run in asyncio.run_in_executor() so the Shield and Telegram bot
+  #     remain responsive while the brain is thinking.
+
+# ── Aegis Shield (risk monitor) ──────────────────────────────
+shield:
+  poll_interval_seconds: 30             # How often to check account value
+  order_monitor_interval: 3000            # How often to check order fills (Phase 11)
+  daily_max_loss_pct: 0.10              # 10% intraday drawdown triggers circuit breaker
+  # Global trading window (Option B): covers LSE open through NYSE close.
+  #   08:00 UTC = London Stock Exchange open
+  #   21:00 UTC = NYSE / NASDAQ close
+  # This single window accommodates multi-region position trading (US, EU, UK).
+  # Orders outside this window are rejected by shield.is_market_open().
+  #
+  # ⚠️  DST NOTE: The global window boundaries are UTC-fixed, so they are
+  #     DST-safe by design. No zoneinfo conversion needed for the window check.
+  #     Exchange holiday calendars are enforced via exchange_calendars in
+  #     shield.is_market_open() — if all major exchanges are closed (public
+  #     holiday), orders are rejected even within the time window.
+  market_open_hour_utc: 8               # LSE open (suitable for EU/UK stocks too)
+  market_open_minute_utc: 0
+  market_close_hour_utc: 21             # NYSE/NASDAQ close
+  market_close_minute_utc: 0
+  allow_extended_hours: false           # Never trade outside 08:00–21:00 UTC
+
+  # ── Proactive VaR Gate ──────────────────────────────────────
+  # Pre-trade check: if adding a proposed position would push the portfolio
+  # 1-day historical VaR above this threshold, the trade is BLOCKED.
+  # Computed via numpy historical simulation — zero LLM tokens.
+  max_1day_var_pct: 0.1           # 10% max 1-day VaR at 99% confidence
+  var_confidence: 0.99                  # VaR confidence level
+  var_lookback_days: 252                # 1 trading year of historical data
+
+# ── "Alpha Hunter" Drop & Pop Screener ────────────────────────
+screener:
+  min_market_cap_usd: 500_000_000     # $500M+ only — filters out illiquid small/micro caps
+
+  # The Drop: how far below the 52-week high (sweet spot for beaten-down stocks)
+  drop_from_high_min_pct: 0.15         # At least 15% below 52w high
+  drop_from_high_max_pct: 0.40         # At most 40% below (beyond = potential value trap)
+
+  # The Pop: recovery uptrend confirmation
+  pop_sma_period: 30                  # Short-term SMA for recovery signal
+  pop_slope_lookback: 10                # SMA slope positive over last 10 days
+
+  # Institutional activity
+  min_relative_volume: 1.5             # At least 1.5× 20-day average volume
+  min_avg_volume: 100_000              # Absolute floor: 20-day avg volume must be ≥ 100K shares
+
+  # Dividend yield cap — reject tickers with annual yield above this threshold.
+  # Extremely high yields often signal a special/liquidating distribution or
+  # a data error in yfinance — not a sustainable income stream.
+  max_div_yield_pct: 0.20              # 20% annual yield ceiling
+
+  # Output
+  max_results: 3                       # Top N candidates by relative volume
+
+  # Multi-gate ranking weights (sequential_backtest_v2.py)
+  # Signals are cross-sectionally min-max normalised to [0,1] per candidate batch
+  # before weighting, so weights are directly comparable.
+  score_weights:
+    abs_volume: 1.0        # Gate 2a: absolute liquidity depth (log-scaled)
+    rel_volume: 1.0        # Gate 2b: today's volume spike vs 20-day avg
+    pct_above_sma: 1.0     # Gate 2c: % price above 20-day SMA
+    sma_slope: 1.0         # Gate 2c: SMA momentum (slope / SMA, % terms)
+    div_yield: 1.0         # Income signal: annual div yield × 10
+
+  # Schedule: Run at 13:00 UTC (90 min before NYSE open)
+  run_time_utc: "13:00"
+
+  # Universe: scan both US and EU markets for diversification
+  universe:
+    - us                               # All NYSE/NASDAQ via SEC EDGAR (~9000 tickers)
+    - eu                               # CAC40, DAX, FTSE100, AEX, IBEX35, FTSEMIB (~280 tickers)
+
+# ── Backtest (analytics assumptions) ─────────────────────────
+backtest:
+  # Annualised risk-free rate used for Sharpe ratio calculations.
+  # This is a fallback default; can be overridden via CLI in backtest script.
+  risk_free_rate_annual: 0.02
+  hold_days: 126                        # Default holding period in trading days (~6 months)
+
+# ── Execution (tranche & exit sizing) ────────────────────────
+execution:
+  # Position sizing — proportional to live account NLV (fetched from T212 at proposal time)
+  position_size_pct: 0.10               # 10% of NLV per position (e.g. €1,000 on a €10,000 account)
+  position_size_max: 5000.0             # Hard cap: never allocate more than this to one stock
+                                        # ⚠️  Same currency as your T212 account base currency (EUR for EU accounts)
+
+  exit_target_1_pct: 0.25               # First partial exit at +25%
+  exit_target_2_pct: 0.55               # Second partial exit at +55% (target net ~50% after
+                                        # T212 spreads and transaction friction)
+  # Tranche 3 (runner) has no automated exit — manage manually via /cancel or T212 app
+
+  # ── Swap rotation settings ───────────────────────────────────────
+  swap_enabled: true                    # Enable swap proposals when cash is insufficient
+  swap_min_profit_pct: 0.06            # 6% minimum unrealised profit to be swap-eligible
+                                        # Covers T212 spread + FX conversion costs
+  swap_prefer_same_sector: true         # Prefer swapping within the same sector
+
+# ── Trading 212 client behaviour ─────────────────────────────
+t212:
+  rate_limit_buffer_pct: 0.20           # Back off when <20% of rate limit remains
+  retry_initial_backoff_seconds: 2
+  retry_max_backoff_seconds: 300        # Cap at 5 minutes
+  retry_max_consecutive_failures: 3     # Raise CircuitBreakerError after 3 failures
+
+# ── OpenSpace Skill Engine (Phase 7) ─────────────────────────
+# Self-evolving skill layer — reduces LLM tokens over time.
+# Requires: git clone OpenSpace && pip install -e ./OpenSpace
+openspace:
+  enabled: false                        # Set to true after OpenSpace is installed
+  skill_dirs: "./aegis/skills"          # Aegis-specific seed skills
+  workspace: "./OpenSpace"              # Cloned OpenSpace repo path
+  tool_timeout: 600                     # Max seconds per MCP tool call
