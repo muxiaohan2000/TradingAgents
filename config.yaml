@@ -79,8 +79,9 @@ screener:
     sma_slope: 1.0         # Gate 2c: SMA momentum (slope / SMA, % terms)
     div_yield: 1.0         # Income signal: annual div yield × 10
 
-  # Schedule: Run at 13:00 UTC (90 min before NYSE open)
-  run_time_utc: "13:00"
+  # Schedule: Run at 06:00 UTC (2 h before EU open, using prior day's close data).
+  # APScheduler fires mon-fri only; holiday gate in screener.run() skips bank holidays.
+  run_time_utc: "6:00"
 
   # Universe: scan both US and EU markets for diversification
   universe:

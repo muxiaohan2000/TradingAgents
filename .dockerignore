@@ -1,5 +1,6 @@
 .env
 .venv
+.venv-3.10-bak
 __pycache__
 *.pyc
 *.pyo

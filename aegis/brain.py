@@ -810,6 +810,7 @@ class AegisBrain:
                 bull_score=bull_score,
                 bear_score=bear_score,
                 screener_score=screener_score,
+                openspace_enabled=self._openspace is not None and self._openspace.is_running,
             )
             log.info(
                 "Brain: %s → %s  (bull=%d, bear=%d) — saved to DB",

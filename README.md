@@ -1,261 +1,207 @@
-<p align="center">
-  <img src="assets/TauricResearch.png" style="width: 60%; height: auto;">
-</p>
+# Aegis Trader
 
-<div align="center" style="line-height: 1;">
-  <a href="https://arxiv.org/abs/2412.20138" target="_blank"><img alt="arXiv" src="https://img.shields.io/badge/arXiv-2412.20138-B31B1B?logo=arxiv"/></a>
-  <a href="https://discord.com/invite/hk9PGKShPK" target="_blank"><img alt="Discord" src="https://img.shields.io/badge/Discord-TradingResearch-7289da?logo=discord&logoColor=white&color=7289da"/></a>
-  <a href="./assets/wechat.png" target="_blank"><img alt="WeChat" src="https://img.shields.io/badge/WeChat-TauricResearch-brightgreen?logo=wechat&logoColor=white"/></a>
-  <a href="https://x.com/TauricResearch" target="_blank"><img alt="X Follow" src="https://img.shields.io/badge/X-TauricResearch-white?logo=x&logoColor=white"/></a>
-  <br>
-  <a href="https://github.com/TauricResearch/" target="_blank"><img alt="Community" src="https://img.shields.io/badge/Join_GitHub_Community-TauricResearch-14C290?logo=discourse"/></a>
-</div>
+A semi-autonomous position trading engine built on top of [TauricResearch/TradingAgents](https://github.com/TauricResearch/TradingAgents), targeting 50% annual returns via long-term (6–12 month) position trading with a human-in-the-loop approval gate.
 
-<div align="center">
-  <!-- Keep these links. Translations will automatically update with the README. -->
-  <a href="https://www.readme-i18n.com/TauricResearch/TradingAgents?lang=de">Deutsch</a> | 
-  <a href="https://www.readme-i18n.com/TauricResearch/TradingAgents?lang=es">Español</a> | 
-  <a href="https://www.readme-i18n.com/TauricResearch/TradingAgents?lang=fr">français</a> | 
-  <a href="https://www.readme-i18n.com/TauricResearch/TradingAgents?lang=ja">日本語</a> | 
-  <a href="https://www.readme-i18n.com/TauricResearch/TradingAgents?lang=ko">한국어</a> | 
-  <a href="https://www.readme-i18n.com/TauricResearch/TradingAgents?lang=pt">Português</a> | 
-  <a href="https://www.readme-i18n.com/TauricResearch/TradingAgents?lang=ru">Русский</a> | 
-  <a href="https://www.readme-i18n.com/TauricResearch/TradingAgents?lang=zh">中文</a>
-</div>
+> **Status:** Live on Fly.io — paper trading (demo mode). Machine: `1851e36a140dd8`, region: `ams`.  
+> **Safety policy:** Every trade requires manual Telegram approval. The Aegis Shield enforces a configurable daily drawdown circuit-breaker.
 
 ---
 
-## Aegis Trader (fork overlay)
+## Architecture
 
-This repository is a fork of TauricResearch/TradingAgents extended with **Aegis Trader** — a semi-autonomous position trading engine targeting 50% annual returns. The Aegis layer adds:
+```
+Screener (yfinance + TA-Lib)
+    │
+    ▼
+Brain (TauricResearch multi-agent graph — DeepSeek R1 + V3)
+    │  Bull/Bear debate → Position Thesis
+    ▼
+Telegram Gate  ──[Approve]──▶  Execution (Trading 212 REST API)
+                                  3 entry tranches + 2 exit limits
+    ▲
+Aegis Shield (background risk monitor — polls T212 every 30s)
+    └── Circuit breaker: halt + cancel all orders if drawdown ≥ 10%
+```
 
-- **Aegis Shield** — background risk monitor with configurable daily drawdown circuit-breaker
-- **Drop & Pop Screener** — deterministic stock filter (no LLMs; yfinance + TA-Lib)
-- **Trading 212 execution** — tranche-based entries and exits via the T212 REST API
-- **Telegram gate** — every trade requires human approval before execution (`/research`, `/status`, `/portfolio`)
-- **VaR gate** — pre-trade historical Value-at-Risk check blocks over-sized positions
+**Key components:**
 
-### Developer workflow
+| Module | File | Purpose |
+|--------|------|---------|
+| Shield | `aegis/shield.py` | Drawdown monitor, market-hours gate, daily reset |
+| Screener | `aegis/screener.py` | Drop & Pop filter — no LLMs; deterministic |
+| Brain | `aegis/brain.py` | Wrapper around TauricResearch graph |
+| Execution | `aegis/execution.py` | Tranche-based T212 order placement |
+| VaR Gate | `aegis/var_gate.py` | Pre-trade historical VaR check |
+| Telegram | `services/telegram_service.py` | Bot + inline approve/dismiss buttons |
+| Database | `aegis/database.py` | SQLite — trades, rationales, snapshots, alerts |
+| T212 Client | `aegis/t212_client.py` | Async httpx client with rate-limit + retry |
 
-| Situation | Runtime |
-|-----------|---------|
-| Writing code, running tests, debugging | **Python venv** (`source .venv/bin/activate && python main.py`) |
-| Pre-deploy smoke test | **Docker** (`docker compose up` locally) |
-| Hetzner VPS production | **Docker** only (`docker compose up -d`) |
+---
 
-**venv setup:**
+## Local Development
+
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+# One-time setup
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # fill in T212_API_KEY, TELEGRAM_BOT_TOKEN, DEEPSEEK_API_KEY
+
+# Copy secrets (never commit .env)
+cp .env.example .env
+# Fill in: T212_API_KEY, T212_ENV=demo, TELEGRAM_BOT_TOKEN,
+#          TELEGRAM_ALLOWED_CHAT_ID, DEEPSEEK_API_KEY
+
+# Run
 python main.py
 ```
 
-**Docker deploy:**
+**Required `.env` keys:**
+
+| Key | Value |
+|-----|-------|
+| `T212_API_KEY` | Trading 212 API key (demo or live) |
+| `T212_ENV` | `demo` or `live` |
+| `TELEGRAM_BOT_TOKEN` | BotFather token |
+| `TELEGRAM_ALLOWED_CHAT_ID` | Your Telegram chat ID |
+| `DEEPSEEK_API_KEY` | DeepSeek API key |
+
+**Run tests:**
 ```bash
-docker compose build   # compiles TA-Lib C (~3 min first run)
-docker compose up -d
-docker compose logs -f
+pytest tests/
 ```
 
-The `data/aegis_trades.db` SQLite database is volume-mounted and survives container rebuilds. `config.yaml` and `.env` are never baked into the image.
-
-> All trading is validated against the Trading 212 **demo** environment first. Switch to live by setting `T212_ENV=live` in `.env`.
+> ⚠️ TA-Lib C library required for local dev. Ubuntu: `sudo apt install ta-lib`. macOS: `brew install ta-lib`.
 
 ---
 
-## TradingAgents: Multi-Agents LLM Financial Trading Framework
+## Deployment Management
 
-## News
-- [2026-03] **TradingAgents v0.2.3** released with multi-language support, GPT-5.4 family models, unified model catalog, backtesting date fidelity, and proxy support.
-- [2026-03] **TradingAgents v0.2.2** released with GPT-5.4/Gemini 3.1/Claude 4.6 model coverage, five-tier rating scale, OpenAI Responses API, Anthropic effort control, and cross-platform stability.
-- [2026-02] **TradingAgents v0.2.0** released with multi-provider LLM support (GPT-5.x, Gemini 3.x, Claude 4.x, Grok 4.x) and improved system architecture.
-- [2026-01] **Trading-R1** [Technical Report](https://arxiv.org/abs/2509.11420) released, with [Terminal](https://github.com/TauricResearch/Trading-R1) expected to land soon.
+Production runs on **Fly.io** (Amsterdam). The Docker image is built remotely by Fly.io's Depot builder — no local Docker required for deploys.
 
-<div align="center">
-<a href="https://www.star-history.com/#TauricResearch/TradingAgents&Date">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=TauricResearch/TradingAgents&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=TauricResearch/TradingAgents&type=Date" />
-   <img alt="TradingAgents Star History" src="https://api.star-history.com/svg?repos=TauricResearch/TradingAgents&type=Date" style="width: 80%; height: auto;" />
- </picture>
-</a>
-</div>
+### Live deployment details
 
-> 🎉 **TradingAgents** officially released! We have received numerous inquiries about the work, and we would like to express our thanks for the enthusiasm in our community.
->
-> So we decided to fully open-source the framework. Looking forward to building impactful projects with you!
+| Property | Value |
+|----------|-------|
+| App | `aegis-trader` |
+| Machine ID | `1851e36a140dd8` (`twilight-dust-4523`) |
+| Region | `ams` (Amsterdam) |
+| Volume | `vol_v3g0kne22jn5gom4` — `aegis_data` — 3 GB |
+| VM | `shared-cpu-1x`, 1 GB RAM |
+| Restart policy | `always` (auto-recovers from crashes) |
+| Image | `312 MB` (Python 3.12-slim + TA-Lib) |
 
-<div align="center">
-
-🚀 [TradingAgents](#tradingagents-framework) | ⚡ [Installation & CLI](#installation-and-cli) | 🎬 [Demo](https://www.youtube.com/watch?v=90gr5lwjIho) | 📦 [Package Usage](#tradingagents-package) | 🤝 [Contributing](#contributing) | 📄 [Citation](#citation)
-
-</div>
-
-## TradingAgents Framework
-
-TradingAgents is a multi-agent trading framework that mirrors the dynamics of real-world trading firms. By deploying specialized LLM-powered agents: from fundamental analysts, sentiment experts, and technical analysts, to trader, risk management team, the platform collaboratively evaluates market conditions and informs trading decisions. Moreover, these agents engage in dynamic discussions to pinpoint the optimal strategy.
-
-<p align="center">
-  <img src="assets/schema.png" style="width: 100%; height: auto;">
-</p>
-
-> TradingAgents framework is designed for research purposes. Trading performance may vary based on many factors, including the chosen backbone language models, model temperature, trading periods, the quality of data, and other non-deterministic factors. [It is not intended as financial, investment, or trading advice.](https://tauric.ai/disclaimer/)
-
-Our framework decomposes complex trading tasks into specialized roles. This ensures the system achieves a robust, scalable approach to market analysis and decision-making.
-
-### Analyst Team
-- Fundamentals Analyst: Evaluates company financials and performance metrics, identifying intrinsic values and potential red flags.
-- Sentiment Analyst: Analyzes social media and public sentiment using sentiment scoring algorithms to gauge short-term market mood.
-- News Analyst: Monitors global news and macroeconomic indicators, interpreting the impact of events on market conditions.
-- Technical Analyst: Utilizes technical indicators (like MACD and RSI) to detect trading patterns and forecast price movements.
-
-<p align="center">
-  <img src="assets/analyst.png" width="100%" style="display: inline-block; margin: 0 2%;">
-</p>
-
-### Researcher Team
-- Comprises both bullish and bearish researchers who critically assess the insights provided by the Analyst Team. Through structured debates, they balance potential gains against inherent risks.
-
-<p align="center">
-  <img src="assets/researcher.png" width="70%" style="display: inline-block; margin: 0 2%;">
-</p>
-
-### Trader Agent
-- Composes reports from the analysts and researchers to make informed trading decisions. It determines the timing and magnitude of trades based on comprehensive market insights.
-
-<p align="center">
-  <img src="assets/trader.png" width="70%" style="display: inline-block; margin: 0 2%;">
-</p>
-
-### Risk Management and Portfolio Manager
-- Continuously evaluates portfolio risk by assessing market volatility, liquidity, and other risk factors. The risk management team evaluates and adjusts trading strategies, providing assessment reports to the Portfolio Manager for final decision.
-- The Portfolio Manager approves/rejects the transaction proposal. If approved, the order will be sent to the simulated exchange and executed.
-
-<p align="center">
-  <img src="assets/risk.png" width="70%" style="display: inline-block; margin: 0 2%;">
-</p>
-
-## Installation and CLI
-
-### Installation
-
-Clone TradingAgents:
-```bash
-git clone https://github.com/TauricResearch/TradingAgents.git
-cd TradingAgents
-```
-
-Create a virtual environment in any of your favorite environment managers:
-```bash
-conda create -n tradingagents python=3.13
-conda activate tradingagents
-```
-
-Install the package and its dependencies:
-```bash
-pip install .
-```
-
-### Required APIs
-
-TradingAgents supports multiple LLM providers. Set the API key for your chosen provider:
+### One-time setup (already done)
 
 ```bash
-export OPENAI_API_KEY=...          # OpenAI (GPT)
-export GOOGLE_API_KEY=...          # Google (Gemini)
-export ANTHROPIC_API_KEY=...       # Anthropic (Claude)
-export XAI_API_KEY=...             # xAI (Grok)
-export OPENROUTER_API_KEY=...      # OpenRouter
-export ALPHA_VANTAGE_API_KEY=...   # Alpha Vantage
+# Install flyctl
+curl -L https://fly.io/install.sh | sh
+export PATH="$HOME/.fly/bin:$PATH"
+
+fly auth login
+fly apps create aegis-trader --org personal
+fly volumes create aegis_data --app aegis-trader --region ams --size 3
+
+# Set secrets from .env
+grep -v '^#' .env | grep '=' | xargs fly secrets set --app aegis-trader
 ```
 
-For local models, configure Ollama with `llm_provider: "ollama"` in your config.
+### Deploy a code change
 
-Alternatively, copy `.env.example` to `.env` and fill in your keys:
 ```bash
-cp .env.example .env
+export PATH="$HOME/.fly/bin:$PATH"
+fly deploy --app aegis-trader
 ```
 
-### CLI Usage
+- Builds a new Docker image on Fly.io's remote builder (~2–3 min)
+- Replaces the running machine with zero downtime
+- Volume data (`aegis_trades.db`, price cache) is preserved across all deploys
 
-Launch the interactive CLI:
+> `fly machines restart` does **not** pick up new code — always use `fly deploy`.
+
+### Update a secret (no redeploy needed)
+
 ```bash
-tradingagents          # installed command
-python -m cli.main     # alternative: run directly from source
-```
-You will see a screen where you can select your desired tickers, analysis date, LLM provider, research depth, and more.
-
-<p align="center">
-  <img src="assets/cli/cli_init.png" width="100%" style="display: inline-block; margin: 0 2%;">
-</p>
-
-An interface will appear showing results as they load, letting you track the agent's progress as it runs.
-
-<p align="center">
-  <img src="assets/cli/cli_news.png" width="100%" style="display: inline-block; margin: 0 2%;">
-</p>
-
-<p align="center">
-  <img src="assets/cli/cli_transaction.png" width="100%" style="display: inline-block; margin: 0 2%;">
-</p>
-
-## TradingAgents Package
-
-### Implementation Details
-
-We built TradingAgents with LangGraph to ensure flexibility and modularity. The framework supports multiple LLM providers: OpenAI, Google, Anthropic, xAI, OpenRouter, and Ollama.
-
-### Python Usage
-
-To use TradingAgents inside your code, you can import the `tradingagents` module and initialize a `TradingAgentsGraph()` object. The `.propagate()` function will return a decision. You can run `main.py`, here's also a quick example:
-
-```python
-from tradingagents.graph.trading_graph import TradingAgentsGraph
-from tradingagents.default_config import DEFAULT_CONFIG
-
-ta = TradingAgentsGraph(debug=True, config=DEFAULT_CONFIG.copy())
-
-# forward propagate
-_, decision = ta.propagate("NVDA", "2026-01-15")
-print(decision)
+fly secrets set --app aegis-trader KEY="new_value"
+# Machine automatically restarts with the new secret
 ```
 
-You can also adjust the default configuration to set your own choice of LLMs, debate rounds, etc.
+### Switch to live trading
 
-```python
-from tradingagents.graph.trading_graph import TradingAgentsGraph
-from tradingagents.default_config import DEFAULT_CONFIG
-
-config = DEFAULT_CONFIG.copy()
-config["llm_provider"] = "openai"        # openai, google, anthropic, xai, openrouter, ollama
-config["deep_think_llm"] = "gpt-5.4"     # Model for complex reasoning
-config["quick_think_llm"] = "gpt-5.4-mini" # Model for quick tasks
-config["max_debate_rounds"] = 2
-
-ta = TradingAgentsGraph(debug=True, config=config)
-_, decision = ta.propagate("NVDA", "2026-01-15")
-print(decision)
+```bash
+fly secrets set --app aegis-trader T212_API_KEY="<live_key>" T212_ENV="live"
+# Telegram confirms: 🚀 Aegis Trader started (LIVE mode)
 ```
 
-See `tradingagents/default_config.py` for all configuration options.
+### Monitoring & operations
 
-## Contributing
+```bash
+# Live log stream
+fly logs --app aegis-trader
 
-We welcome contributions from the community! Whether it's fixing a bug, improving documentation, or suggesting a new feature, your input helps make this project better. If you are interested in this line of research, please consider joining our open-source financial AI research community [Tauric Research](https://tauric.ai/).
+# Machine status
+fly machines list --app aegis-trader
 
-## Citation
+# Open a shell on the running machine
+fly ssh console --app aegis-trader
 
-Please reference our work if you find *TradingAgents* provides you with some help :)
+# Download the SQLite DB locally
+fly sftp get --app aegis-trader /app/data/aegis_trades.db ./aegis_$(date +%Y%m%d).db
 
+# Check volume snapshots (automated daily backups)
+fly volumes snapshots vol_v3g0kne22jn5gom4 --app aegis-trader
 ```
-@misc{xiao2025tradingagentsmultiagentsllmfinancial,
-      title={TradingAgents: Multi-Agents LLM Financial Trading Framework}, 
-      author={Yijia Xiao and Edward Sun and Di Luo and Wei Wang},
-      year={2025},
-      eprint={2412.20138},
-      archivePrefix={arXiv},
-      primaryClass={q-fin.TR},
-      url={https://arxiv.org/abs/2412.20138}, 
-}
+
+### Telegram commands (while running)
+
+| Command | Action |
+|---------|--------|
+| `/status` | Shield status, NLV, drawdown %, last poll time |
+| `/portfolio` | Open positions with live P&L |
+| `/orders` | Resting T2/T3 limit orders |
+| `/pnl` | Realised + unrealised P&L |
+| `/research TICKER` | Trigger manual research |
+| `/cancel TICKER` | Cancel all resting orders for a ticker |
+
+### Key configuration (`config.yaml`)
+
+```yaml
+shield:
+  daily_max_loss_pct: 0.10    # 10% drawdown → halt + cancel all orders
+  poll_interval_seconds: 30
+
+screener:
+  run_time_utc: "6:00"        # Mon–Fri, before EU open
+  max_results: 3
+
+execution:
+  position_size_pct: 0.10     # 10% of NLV per position
+  position_size_max: 5000.0   # Hard cap (EUR)
+  exit_target_1_pct: 0.25     # Partial exit at +25%
+  exit_target_2_pct: 0.55     # Partial exit at +55%
 ```
+
+`config.yaml` is baked into the image at deploy time. To change it: edit locally, then `fly deploy`.
+
+---
+
+## Documents
+
+| File | Contents |
+|------|----------|
+| `documents/VPS_DEPLOYMENT.md` | Full Fly.io deployment guide + Week 1 paper trading checklist |
+| `documents/IMPLEMENTATION_PLAN.md` | Phase-by-phase build history and acceptance criteria |
+| `documents/PRD.md` | Product requirements |
+| `documents/architecture-design.md` | System architecture |
+| `documents/TEST_PLAN.md` | Test strategy |
+
+---
+
+## TauricResearch/TradingAgents
+
+Aegis Trader is built as a fork overlay on top of [TauricResearch/TradingAgents](https://github.com/TauricResearch/TradingAgents) — a multi-agent LLM trading research framework.
+
+The `tradingagents/` directory is the upstream framework (do not modify internals). All Aegis-specific code lives in `aegis/`, `services/`, and `main.py`.
+
+> TradingAgents is designed for research purposes. Trading performance may vary. [It is not intended as financial, investment, or trading advice.](https://tauric.ai/disclaimer/)
+
+[![arXiv](https://img.shields.io/badge/arXiv-2412.20138-B31B1B?logo=arxiv)](https://arxiv.org/abs/2412.20138)

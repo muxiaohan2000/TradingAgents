@@ -46,13 +46,14 @@ CREATE TABLE IF NOT EXISTS trades (
 );
 
 CREATE TABLE IF NOT EXISTS rationales (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    ticker          TEXT    NOT NULL,
-    thesis_md       TEXT    NOT NULL,
-    bull_score      INTEGER NOT NULL CHECK(bull_score BETWEEN 0 AND 10),
-    bear_score      INTEGER NOT NULL CHECK(bear_score BETWEEN 0 AND 10),
-    screener_score  REAL,                 -- composite screener rank score (nullable for manual runs)
-    created_at      TEXT    NOT NULL      -- ISO-8601 UTC
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticker           TEXT    NOT NULL,
+    thesis_md        TEXT    NOT NULL,
+    bull_score       INTEGER NOT NULL CHECK(bull_score BETWEEN 0 AND 10),
+    bear_score       INTEGER NOT NULL CHECK(bear_score BETWEEN 0 AND 10),
+    screener_score   REAL,                 -- composite screener rank score (nullable for manual runs)
+    openspace_enabled INTEGER NOT NULL DEFAULT 0, -- 1 = OpenSpace was active during research
+    created_at       TEXT    NOT NULL      -- ISO-8601 UTC
 );
 
 CREATE TABLE IF NOT EXISTS portfolio_snapshots (
@@ -99,7 +100,15 @@ async def open_db(path: str = DB_PATH) -> aiosqlite.Connection:
 async def init_db(conn: aiosqlite.Connection) -> None:
     """Create all tables (idempotent — safe to call on every startup)."""
     await conn.executescript(_SCHEMA)
-    await conn.commit()
+    # Migration: add openspace_enabled column to existing DBs (SQLite 3.37+)
+    try:
+        await conn.execute(
+            "ALTER TABLE rationales ADD COLUMN openspace_enabled INTEGER NOT NULL DEFAULT 0"
+        )
+        await conn.commit()
+        log.info("DB migration: added rationales.openspace_enabled")
+    except Exception:
+        pass  # Column already exists — ignore
     log.info("Database initialised at %s", DB_PATH)
 
 
@@ -289,13 +298,16 @@ async def insert_rationale(
     bull_score: int,
     bear_score: int,
     screener_score: float | None = None,
+    openspace_enabled: bool = False,
 ) -> int:
     cur = await conn.execute(
         """
-        INSERT INTO rationales (ticker, thesis_md, bull_score, bear_score, screener_score, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO rationales
+            (ticker, thesis_md, bull_score, bear_score, screener_score, openspace_enabled, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
-        (ticker, thesis_md, bull_score, bear_score, screener_score, _utcnow()),
+        (ticker, thesis_md, bull_score, bear_score, screener_score,
+         1 if openspace_enabled else 0, _utcnow()),
     )
     await conn.commit()
     return cur.lastrowid  # type: ignore[return-value]

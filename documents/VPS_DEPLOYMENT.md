@@ -8,6 +8,56 @@
 
 ---
 
+## Deployment Status Tracker
+
+> Last updated: **2026-04-21**. Update this section as each step is completed.
+
+### Part 1 — One-Time Setup
+
+| Step | Task | Status | Notes |
+|------|------|--------|-------|
+| 1.1 | Install `flyctl` | ✅ Done | v0.4.37 at `~/.fly/bin/flyctl` |
+| 1.2 | `fly auth login` | ✅ Done | `xili91@hotmail.com` |
+| 1.3 | Create app | ✅ Done | `aegis-trader`, org: `personal` |
+| 1.4 | Create volume | ✅ Done | `vol_v3g0kne22jn5gom4`, 3 GB, AMS |
+| 1.5 | Set secrets | ✅ Done | 6 keys: `T212_API_KEY`, `T212_ENV=demo`, `T212_API_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_CHAT_ID`, `DEEPSEEK_API_KEY` |
+| 1.6 | First `fly deploy` | ✅ Done | Machine `1851e36a140dd8` (`twilight-dust-4523`), image `deployment-01KPR8DQRX888X14HGBGRKFPK6`, 312 MB. `.dockerignore` fixed for next deploy. |
+| 1.7 | Confirm always-on restart policy | ✅ Done | `fly machine update 1851e36a140dd8 --restart always` — confirmed |
+| 1.8 | Verify startup logs + Telegram ping | ✅ Done | All systems GO. Screener at 6:00 UTC confirmed in logs. Shield polling started (30s). Start-of-day NLV: $5000.00 |
+
+### Part 3 — Week 1 Paper Trading Validation
+
+| Test | Description | Status |
+|------|-------------|--------|
+| 1.1 | Machine stays up 24 h | ⬜ Pending |
+| 1.2 | Shield polling (`/status`) | ⬜ Pending |
+| 1.3 | Screener fires at 13:00 UTC | ⬜ Pending |
+| 2.1 | `/research AAPL` — thesis arrives | ⬜ Pending |
+| 2.2 | `[📄 Full Thesis]` button | ⬜ Pending |
+| 2.3 | Approve a paper trade (3 tranches) | ⬜ Pending |
+| 2.4 | Cancel a proposal | ⬜ Pending |
+| 3.1 | `/portfolio` view | ⬜ Pending |
+| 3.2 | `/orders` view | ⬜ Pending |
+| 3.3 | `/cancel TICKER` | ⬜ Pending |
+| 3.4 | `/pnl` view | ⬜ Pending |
+| 4.1 | Shield drawdown trigger (simulated) | ⬜ Pending |
+| 4.2 | T212 API unreachable (simulated) | ⬜ Pending |
+| 4.3 | Machine crash + auto-restart | ⬜ Pending |
+| 5.1 | No candidates day | ⬜ Pending |
+| 5.2 | Ticker already has resting orders | ⬜ Pending |
+| 5.3 | `/research INVALIDTICKER999` | ⬜ Pending |
+| 6.1 | VaR gate blocks over-concentration | ⬜ Pending |
+| 7.1 | DB backup via `fly sftp get` | ⬜ Pending |
+| 7.2 | Volume snapshot visible | ⬜ Pending |
+| 7.3 | Log access confirmed | ⬜ Pending |
+| 7.4 | Hot config change via redeploy | ⬜ Pending |
+
+### Part 4 — Go-Live Checklist
+
+All items ⬜ Pending — complete Week 1 first.
+
+---
+
 ## Part 1 — One-Time Setup (run from your local machine)
 
 ### 1.1 Install the Fly CLI (`flyctl`)
